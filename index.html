@@ -1,0 +1,1720 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Trace — k6 load test console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#0B1220;
+    --bg-panel:#101A2C;
+    --bg-elevated:#16233B;
+    --bg-inset:#0A1524;
+    --border:#22314A;
+    --border-soft:#1A2740;
+    --text:#E7EDF6;
+    --text-muted:#8A96AA;
+    --text-faint:#59657C;
+    --signal:#5EEAD4;
+    --signal-dim:rgba(94,234,212,0.14);
+    --warn:#FBBF24;
+    --warn-dim:rgba(251,191,36,0.14);
+    --error:#FB7185;
+    --error-dim:rgba(251,113,133,0.14);
+    --vu:#A5B4FC;
+    --vu-dim:rgba(165,180,252,0.14);
+    --radius:10px;
+    --radius-sm:6px;
+    --font-display:'Space Grotesk',sans-serif;
+    --font-body:'IBM Plex Sans',sans-serif;
+    --font-mono:'IBM Plex Mono',monospace;
+    --shadow-glow:0 0 14px rgba(94,234,212,0.35);
+  }
+
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;}
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:var(--font-body);
+    font-size:14px;
+    line-height:1.5;
+    min-height:100vh;
+    position:relative;
+  }
+  body::before{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background-image:repeating-linear-gradient(180deg, rgba(255,255,255,0.012) 0px, rgba(255,255,255,0.012) 1px, transparent 1px, transparent 3px);
+    z-index:0;
+  }
+  body::after{
+    content:"";
+    position:fixed;
+    inset:0;
+    pointer-events:none;
+    background:radial-gradient(ellipse 90% 60% at 50% -10%, rgba(94,234,212,0.06), transparent 60%);
+    z-index:0;
+  }
+
+  ::selection{ background:var(--signal-dim); color:var(--signal); }
+  button, input, select, textarea{ font-family:inherit; color:inherit; }
+  input:focus-visible, select:focus-visible, textarea:focus-visible, button:focus-visible{
+    outline:2px solid var(--signal);
+    outline-offset:2px;
+  }
+
+  .app{
+    position:relative;
+    z-index:1;
+    max-width:1040px;
+    margin:0 auto;
+    padding:28px 24px 80px;
+  }
+
+  /* ---------- header ---------- */
+  .app-header{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:16px;
+    padding-bottom:20px;
+    border-bottom:1px solid var(--border-soft);
+    margin-bottom:20px;
+  }
+  .brand{ display:flex; align-items:center; gap:12px; }
+  .brand-mark{
+    width:34px;height:34px;
+    display:flex;align-items:center;justify-content:center;
+    border:1px solid var(--border);
+    border-radius:8px;
+    background:var(--bg-panel);
+  }
+  .brand-mark svg{ display:block; }
+  .brand-text{ display:flex; flex-direction:column; line-height:1.15; }
+  .brand-name{
+    font-family:var(--font-display);
+    font-weight:700;
+    font-size:19px;
+    letter-spacing:0.06em;
+  }
+  .brand-sub{
+    font-size:11.5px;
+    color:var(--text-muted);
+    letter-spacing:0.02em;
+  }
+
+  .status-pill{
+    display:inline-flex;
+    align-items:center;
+    gap:8px;
+    padding:6px 12px 6px 10px;
+    border-radius:999px;
+    border:1px solid var(--border);
+    background:var(--bg-panel);
+    font-family:var(--font-mono);
+    font-size:12px;
+    color:var(--text-muted);
+  }
+  .status-dot{ width:8px;height:8px;border-radius:50%; background:var(--text-faint); flex-shrink:0; }
+  .status-pill[data-state="running"] .status-dot{ background:var(--signal); box-shadow:0 0 0 0 var(--signal-dim); animation:pulse-dot 1.4s ease-out infinite; }
+  .status-pill[data-state="running"]{ color:var(--signal); border-color:rgba(94,234,212,0.35); }
+  .status-pill[data-state="complete"] .status-dot{ background:var(--signal); }
+  .status-pill[data-state="complete"]{ color:var(--signal); }
+  .status-pill[data-state="stopped"] .status-dot{ background:var(--warn); }
+  .status-pill[data-state="stopped"]{ color:var(--warn); }
+
+  @media (prefers-reduced-motion: no-preference){
+    @keyframes pulse-dot{
+      0%{ box-shadow:0 0 0 0 rgba(94,234,212,0.45); }
+      70%{ box-shadow:0 0 0 7px rgba(94,234,212,0); }
+      100%{ box-shadow:0 0 0 0 rgba(94,234,212,0); }
+    }
+  }
+
+  /* ---------- console note ---------- */
+  .console-note{
+    display:flex;
+    align-items:flex-start;
+    gap:10px;
+    background:var(--bg-panel);
+    border:1px solid var(--border-soft);
+    border-left:2px solid var(--signal);
+    border-radius:var(--radius-sm);
+    padding:11px 14px;
+    margin-bottom:20px;
+  }
+  .console-note .note-icon{
+    font-family:var(--font-mono);
+    font-size:11px;
+    width:16px;height:16px;
+    border-radius:50%;
+    border:1px solid var(--text-faint);
+    color:var(--text-muted);
+    display:flex;align-items:center;justify-content:center;
+    flex-shrink:0;
+    margin-top:1px;
+  }
+  .console-note p{ margin:0; font-size:12.5px; color:var(--text-muted); flex:1; }
+  .note-dismiss{
+    background:none;border:none;color:var(--text-faint);
+    font-size:16px;cursor:pointer;line-height:1;padding:0 2px;
+  }
+  .note-dismiss:hover{ color:var(--text); }
+
+  /* ---------- steps nav ---------- */
+  .steps{
+    display:flex;
+    gap:4px;
+    margin-bottom:24px;
+    border-bottom:1px solid var(--border-soft);
+  }
+  .step-tab{
+    background:none;
+    border:none;
+    color:var(--text-muted);
+    font-family:var(--font-body);
+    font-weight:500;
+    font-size:13.5px;
+    padding:10px 6px 12px;
+    margin-right:22px;
+    cursor:pointer;
+    display:flex;
+    align-items:center;
+    gap:8px;
+    border-bottom:2px solid transparent;
+    transform:translateY(1px);
+  }
+  .step-num{
+    font-family:var(--font-mono);
+    font-size:11px;
+    color:var(--text-faint);
+  }
+  .step-tab.active{ color:var(--text); border-bottom-color:var(--signal); }
+  .step-tab.active .step-num{ color:var(--signal); }
+  .step-tab:hover:not(.active){ color:var(--text); }
+
+  /* ---------- panels & cards ---------- */
+  .step-panel{ display:none; animation:fade-in 0.25s ease; }
+  .step-panel.active{ display:block; }
+  @keyframes fade-in{ from{ opacity:0; transform:translateY(4px);} to{ opacity:1; transform:translateY(0);} }
+
+  .card{
+    background:var(--bg-panel);
+    border:1px solid var(--border-soft);
+    border-radius:var(--radius);
+    padding:20px 22px;
+    margin-bottom:16px;
+  }
+  .card-row{ display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .card-title{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:15px;
+    margin:0 0 4px;
+    letter-spacing:0.01em;
+  }
+  .card h3{
+    font-family:var(--font-display);
+    font-weight:600;
+    font-size:13.5px;
+    margin:0 0 12px;
+    color:var(--text);
+  }
+  .card-hint{ font-size:12px; color:var(--text-muted); margin:0 0 16px; }
+
+  .subsection{ margin-top:18px; padding-top:16px; border-top:1px solid var(--border-soft); }
+  .subsection-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .subsection-head h3{ margin:0; font-family:var(--font-display); font-size:13px; font-weight:600; color:var(--text-muted); text-transform:uppercase; letter-spacing:0.06em; }
+
+  /* ---------- form controls ---------- */
+  .form-row{ display:flex; align-items:center; gap:10px; margin-bottom:12px; flex-wrap:wrap; }
+  .form-row:last-child{ margin-bottom:0; }
+  .form-row label{ font-size:12.5px; color:var(--text-muted); flex-shrink:0; min-width:120px; }
+  .form-row label.grow{ min-width:auto; }
+  .form-row .grow{ flex:1; min-width:220px; }
+
+  input[type="text"], input[type="number"], select, textarea{
+    background:var(--bg-inset);
+    border:1px solid var(--border);
+    border-radius:var(--radius-sm);
+    padding:8px 10px;
+    font-size:13px;
+    color:var(--text);
+    width:100%;
+  }
+  input[type="number"]{ width:90px; }
+  select{ width:auto; padding-right:26px; }
+  textarea{ font-family:var(--font-mono); font-size:12.5px; resize:vertical; min-height:80px; }
+  input::placeholder, textarea::placeholder{ color:var(--text-faint); }
+
+  .input-suffix{ display:flex; align-items:center; gap:6px; }
+  .input-suffix span{ font-family:var(--font-mono); font-size:12px; color:var(--text-muted); }
+
+  .field-error{ color:var(--error); font-size:12px; margin-top:-4px; margin-bottom:10px; }
+  .field-hint{ color:var(--text-faint); font-size:11.5px; margin:8px 0 0; }
+
+  .checkbox-row{ display:flex; align-items:flex-start; gap:9px; margin-top:14px; font-size:12px; color:var(--text-muted); cursor:pointer; }
+  .checkbox-row input{ margin-top:2px; accent-color:var(--signal); flex-shrink:0; }
+
+  .btn-ghost, .btn-primary, .btn-danger{
+    font-family:var(--font-body);
+    font-weight:500;
+    font-size:12.5px;
+    border-radius:var(--radius-sm);
+    padding:7px 13px;
+    cursor:pointer;
+    border:1px solid var(--border);
+    background:var(--bg-elevated);
+    color:var(--text);
+    transition:border-color .15s ease, color .15s ease;
+  }
+  .btn-ghost:hover{ border-color:var(--text-muted); }
+  .btn-primary{ background:var(--signal); border-color:var(--signal); color:#08201C; font-weight:600; }
+  .btn-primary:hover{ box-shadow:var(--shadow-glow); }
+  .btn-primary:disabled{ background:var(--bg-elevated); border-color:var(--border); color:var(--text-faint); box-shadow:none; cursor:not-allowed; }
+  .btn-danger{ background:transparent; border-color:rgba(251,113,133,0.4); color:var(--error); }
+  .btn-danger:hover{ background:var(--error-dim); }
+  .btn-danger:disabled{ border-color:var(--border); color:var(--text-faint); cursor:not-allowed; background:transparent; }
+  .btn-group{ display:flex; gap:8px; }
+
+  /* ---------- kv rows (headers) ---------- */
+  .kv-list{ display:flex; flex-direction:column; gap:8px; }
+  .kv-row{ display:flex; gap:8px; align-items:center; }
+  .kv-row .kv-key{ width:38%; }
+  .kv-row .kv-value{ flex:1; }
+  .kv-remove{
+    background:none; border:1px solid var(--border); color:var(--text-faint);
+    width:28px;height:28px;border-radius:var(--radius-sm); cursor:pointer; font-size:15px; line-height:1;
+    flex-shrink:0;
+  }
+  .kv-remove:hover{ color:var(--error); border-color:rgba(251,113,133,0.4); }
+
+  /* ---------- stage rows ---------- */
+  .stage-list{ display:flex; flex-direction:column; gap:8px; margin-bottom:12px; }
+  .stage-row{
+    display:grid;
+    grid-template-columns:28px 1fr 76px 1fr 28px;
+    align-items:center;
+    gap:8px;
+    font-size:12px;
+  }
+  .stage-row .stage-idx{ color:var(--text-faint); font-family:var(--font-mono); text-align:center; }
+  .stage-row .stage-field{ display:flex; align-items:center; gap:6px; }
+  .stage-row .stage-field label{ color:var(--text-muted); font-size:11.5px; white-space:nowrap; }
+  .stage-row input[type="number"]{ width:100%; }
+
+  .stage-preview-wrap{ margin-top:16px; padding-top:14px; border-top:1px solid var(--border-soft); }
+  .preview-label{ font-size:11px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; }
+  #stage-preview{ display:block; width:100%; height:56px; margin-top:8px; }
+
+  /* ---------- script panel ---------- */
+  .code-block{
+    background:var(--bg-inset);
+    border:1px solid var(--border-soft);
+    border-radius:var(--radius-sm);
+    padding:16px 18px;
+    overflow-x:auto;
+    margin:0;
+  }
+  .code-block code{
+    font-family:var(--font-mono);
+    font-size:12.5px;
+    line-height:1.65;
+    color:var(--text);
+    white-space:pre;
+  }
+  .tok-kw{ color:var(--vu); }
+  .tok-str{ color:var(--signal); }
+  .tok-com{ color:var(--text-faint); font-style:italic; }
+  .tok-num{ color:var(--warn); }
+  .tok-fn{ color:#F0ABFC; }
+
+  /* ---------- run controls ---------- */
+  .run-controls{ display:flex; align-items:center; gap:12px; margin-bottom:20px; flex-wrap:wrap; }
+  .run-controls .btn-primary, .run-controls .btn-danger{ padding:9px 18px; font-size:13px; }
+  .run-progress{ flex:1; min-width:140px; height:4px; background:var(--bg-elevated); border-radius:2px; overflow:hidden; }
+  .run-progress-bar{ height:100%; width:0%; background:var(--signal); transition:width .3s linear; }
+  .run-progress.indeterminate .run-progress-bar{
+    width:35% !important;
+    background:linear-gradient(90deg, transparent, var(--signal), transparent);
+    animation:indeterminate-sweep 1.3s ease-in-out infinite;
+  }
+  @keyframes indeterminate-sweep{
+    0%{ margin-left:-35%; }
+    100%{ margin-left:100%; }
+  }
+  .run-validation{ color:var(--error); font-size:12.5px; width:100%; }
+
+  .engine-toggle{ display:flex; gap:18px; margin-bottom:14px; flex-wrap:wrap; }
+  .engine-option{ display:flex; align-items:center; gap:7px; font-size:12.5px; color:var(--text-muted); cursor:pointer; }
+  .engine-option input{ accent-color:var(--signal); }
+  .agent-row{
+    display:flex; align-items:center; gap:10px; flex-wrap:wrap;
+    background:var(--bg-panel); border:1px solid var(--border-soft); border-radius:var(--radius-sm);
+    padding:12px 14px; margin-bottom:14px;
+  }
+  .agent-row label{ font-size:12.5px; color:var(--text-muted); }
+  .agent-row input[type="text"]{ width:220px; flex-shrink:0; }
+  .agent-row .field-hint{ width:100%; margin:6px 0 0; }
+  .local-only-note{ margin:0 0 16px; }
+  .step-panel.local-mode .chart-only{ display:none; }
+  .step-panel:not(.local-mode) .local-only-note{ display:none; }
+
+  /* ---------- stat grid ---------- */
+  .stat-grid{ display:grid; grid-template-columns:repeat(5,1fr); gap:12px; margin-bottom:16px; }
+  .stat-tile{
+    background:var(--bg-panel); border:1px solid var(--border-soft); border-radius:var(--radius);
+    padding:13px 14px;
+    display:flex; flex-direction:column; gap:6px;
+  }
+  .stat-label{ font-size:10.5px; color:var(--text-faint); text-transform:uppercase; letter-spacing:0.06em; }
+  .stat-value{ font-family:var(--font-mono); font-size:20px; font-weight:500; color:var(--text); }
+
+  /* ---------- charts ---------- */
+  .chart-head{ display:flex; align-items:center; justify-content:space-between; margin-bottom:10px; }
+  .chart-head h3{ margin:0; }
+  .chart-readout{ font-family:var(--font-mono); font-size:12px; color:var(--signal); }
+  .legend{ display:flex; align-items:center; gap:6px; font-size:11.5px; color:var(--text-muted); font-family:var(--font-mono); }
+  .legend-dot{ width:8px;height:8px;border-radius:50%; display:inline-block; margin-left:8px; margin-right:2px; }
+  .legend-dot:first-child{ margin-left:0; }
+  .legend-dot.vu{ background:var(--vu); }
+  .legend-dot.rps{ background:var(--warn); }
+  canvas{ display:block; width:100%; }
+
+  /* ---------- status distribution ---------- */
+  .status-bar{ display:flex; height:14px; border-radius:4px; overflow:hidden; background:var(--bg-inset); margin-bottom:10px; }
+  .status-bar span{ height:100%; }
+  .status-legend{ display:flex; flex-wrap:wrap; gap:12px; font-size:11.5px; color:var(--text-muted); font-family:var(--font-mono); }
+  .status-legend .dot{ width:8px;height:8px;border-radius:50%; display:inline-block; margin-right:5px; }
+
+  /* ---------- summary table ---------- */
+  .summary-table{ width:100%; border-collapse:collapse; font-family:var(--font-mono); font-size:12.5px; margin-bottom:12px; }
+  .summary-table td{ padding:5px 0; border-bottom:1px solid var(--border-soft); }
+  .summary-table td:first-child{ color:var(--text-muted); }
+  .summary-table td:last-child{ text-align:right; color:var(--text); }
+  .summary-table tr:last-child td{ border-bottom:none; }
+
+  .threshold-badges{ display:flex; flex-direction:column; gap:6px; }
+  .badge{
+    display:flex; align-items:center; gap:7px;
+    font-family:var(--font-mono); font-size:11.5px;
+    padding:6px 9px; border-radius:var(--radius-sm);
+    background:var(--bg-inset); border:1px solid var(--border-soft);
+  }
+  .badge .dot{ width:7px;height:7px;border-radius:50%; flex-shrink:0; }
+  .badge.pass .dot{ background:var(--signal); }
+  .badge.pass{ color:var(--signal); }
+  .badge.fail .dot{ background:var(--error); }
+  .badge.fail{ color:var(--error); }
+
+  /* ---------- log ---------- */
+  .log-panel{
+    background:var(--bg-inset);
+    border:1px solid var(--border-soft);
+    border-radius:var(--radius-sm);
+    padding:10px 12px;
+    height:180px;
+    overflow-y:auto;
+    font-family:var(--font-mono);
+    font-size:11.5px;
+  }
+  .log-line{ padding:2px 0; color:var(--text-muted); white-space:pre; }
+  .log-line.fail{ color:var(--error); }
+  .log-line.success{ color:var(--text-muted); }
+  .log-empty{ color:var(--text-faint); margin:0; }
+
+  @media (max-width:760px){
+    .card-row{ grid-template-columns:1fr; }
+    .stat-grid{ grid-template-columns:repeat(2,1fr); }
+    .form-row label{ min-width:auto; width:100%; }
+    .stage-row{ grid-template-columns:20px 1fr 1fr 20px; grid-template-areas:"idx dur target rm"; }
+  }
+</style>
+</head>
+<body>
+<div class="app">
+
+  <header class="app-header">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+          <path d="M2 12h4l2.5-7L13 19l2.5-7H22" stroke="#5EEAD4" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </span>
+      <div class="brand-text">
+        <span class="brand-name">TRACE</span>
+        <span class="brand-sub">k6 load test console</span>
+      </div>
+    </div>
+    <div class="header-status">
+      <span class="status-pill" id="run-status" data-state="idle">
+        <span class="status-dot"></span><span id="run-status-text">Idle</span>
+      </span>
+    </div>
+  </header>
+
+  <div class="console-note" id="console-note">
+    <span class="note-icon" aria-hidden="true">i</span>
+    <p>Tests run for real, in this browser tab — every request is a genuine <code>fetch</code> against your target URL. If the target doesn't send permissive CORS headers, requests will fail or need best-effort mode. The generated script below runs unmodified in the real k6 CLI too.</p>
+    <button class="note-dismiss" id="note-dismiss" aria-label="Dismiss note">×</button>
+  </div>
+
+  <nav class="steps" role="tablist" aria-label="Test setup steps">
+    <button class="step-tab active" data-step="configure" role="tab" aria-selected="true"><span class="step-num">01</span>Configure</button>
+    <button class="step-tab" data-step="script" role="tab" aria-selected="false"><span class="step-num">02</span>Script</button>
+    <button class="step-tab" data-step="run" role="tab" aria-selected="false"><span class="step-num">03</span>Run &amp; results</button>
+  </nav>
+
+  <main class="panels">
+
+    <!-- ===================== CONFIGURE ===================== -->
+    <section class="step-panel active" data-panel="configure">
+
+      <div class="card">
+        <h2 class="card-title">Target</h2>
+        <p class="card-hint">The request every virtual user repeats for the length of the test.</p>
+        <div class="form-row">
+          <label for="cfg-method">Method</label>
+          <select id="cfg-method">
+            <option value="GET" selected>GET</option>
+            <option value="POST">POST</option>
+            <option value="PUT">PUT</option>
+            <option value="PATCH">PATCH</option>
+            <option value="DELETE">DELETE</option>
+          </select>
+          <label for="cfg-url" class="grow">URL</label>
+          <input id="cfg-url" class="grow" type="text" placeholder="https://api.example.com/v1/resource" />
+        </div>
+        <div class="field-error" id="url-error" hidden>Add a target URL before running a test.</div>
+
+        <div class="subsection">
+          <div class="subsection-head">
+            <h3>Headers</h3>
+            <button class="btn-ghost" id="add-header" type="button">+ Add header</button>
+          </div>
+          <div id="headers-list" class="kv-list"></div>
+        </div>
+
+        <div class="subsection">
+          <div class="subsection-head">
+            <h3>Body</h3>
+            <select id="cfg-bodytype">
+              <option value="json" selected>JSON</option>
+              <option value="text">Plain text</option>
+            </select>
+          </div>
+          <textarea id="cfg-body" rows="5" placeholder='{ "key": "value" }'></textarea>
+          <p class="field-hint" id="body-hint">Ignored for GET and DELETE requests.</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2 class="card-title">Load profile</h2>
+        <p class="card-hint">Ramping stages — virtual users ramp linearly from the previous stage's target to this stage's target, over its duration. Matches k6's ramping-vus executor.</p>
+        <div id="stages-list" class="stage-list"></div>
+        <button class="btn-ghost" id="add-stage" type="button">+ Add stage</button>
+        <div class="stage-preview-wrap">
+          <span class="preview-label">Ramp shape</span>
+          <svg id="stage-preview" viewBox="0 0 300 60" preserveAspectRatio="none"></svg>
+        </div>
+      </div>
+
+      <div class="card-row">
+        <div class="card">
+          <h2 class="card-title">Thresholds</h2>
+          <p class="card-hint">Used to mark the generated script's <code>options.thresholds</code>, and to grade the run once it finishes.</p>
+          <div class="form-row">
+            <label for="cfg-p95">p95 latency below</label>
+            <div class="input-suffix"><input id="cfg-p95" type="number" min="1" value="500" /><span>ms</span></div>
+          </div>
+          <div class="form-row">
+            <label for="cfg-errrate">Error rate below</label>
+            <div class="input-suffix"><input id="cfg-errrate" type="number" min="0" max="100" step="0.1" value="1" /><span>%</span></div>
+          </div>
+        </div>
+        <div class="card">
+          <h2 class="card-title">Behavior</h2>
+          <div class="form-row">
+            <label for="cfg-sleep">Sleep between iterations</label>
+            <div class="input-suffix"><input id="cfg-sleep" type="number" min="0" step="0.1" value="1" /><span>s</span></div>
+          </div>
+          <div class="form-row">
+            <label for="cfg-timeout">Request timeout</label>
+            <div class="input-suffix"><input id="cfg-timeout" type="number" min="1" value="30" /><span>s</span></div>
+          </div>
+          <label class="checkbox-row" for="cfg-nocors">
+            <input type="checkbox" id="cfg-nocors" />
+            <span>Best-effort mode (<code>no-cors</code>) — use if the target blocks cross-origin requests. Measures timing only; status codes can't be read.</span>
+          </label>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================== SCRIPT ===================== -->
+    <section class="step-panel" data-panel="script">
+      <div class="card">
+        <div class="subsection-head" style="margin-bottom:16px;">
+          <h2 class="card-title" style="margin:0;">Generated k6 script</h2>
+          <div class="btn-group">
+            <button class="btn-ghost" id="copy-script" type="button">Copy</button>
+            <button class="btn-primary" id="download-script" type="button">Download</button>
+          </div>
+        </div>
+        <p class="card-hint">Reflects the configuration on the previous step. Save this and run it with a real k6 install (<code>k6 run k6-test.js</code>) any time you want the full protocol-level engine instead of the in-browser one.</p>
+        <pre class="code-block"><code id="script-output"></code></pre>
+      </div>
+    </section>
+
+    <!-- ===================== RUN & RESULTS ===================== -->
+    <section class="step-panel" data-panel="run">
+
+      <div class="engine-toggle" id="engine-toggle" role="radiogroup" aria-label="Execution engine">
+        <label class="engine-option"><input type="radio" name="engine" value="browser" checked /> Browser engine</label>
+        <label class="engine-option"><input type="radio" name="engine" value="local" /> Local k6 (desktop)</label>
+      </div>
+
+      <div class="agent-row" id="agent-row" hidden>
+        <label for="agent-url">Agent URL</label>
+        <input type="text" id="agent-url" value="http://localhost:5177" />
+        <button class="btn-ghost" id="download-agent" type="button">Download agent script</button>
+        <p class="field-hint" id="agent-hint">Runs the real k6 binary on your machine. Download once, run <code>node trace-agent.js</code> in a terminal (k6 must already be installed), then start the test here.</p>
+      </div>
+
+      <div class="run-controls">
+        <button class="btn-primary" id="btn-start" type="button">Start test</button>
+        <button class="btn-danger" id="btn-stop" type="button" disabled>Stop test</button>
+        <div class="run-progress" id="run-progress" hidden><div class="run-progress-bar" id="run-progress-bar"></div></div>
+        <div class="run-validation" id="run-validation" hidden></div>
+      </div>
+
+      <div class="stat-grid">
+        <div class="stat-tile"><span class="stat-label">Active VUs</span><span class="stat-value" id="stat-vus">0</span></div>
+        <div class="stat-tile"><span class="stat-label">Requests</span><span class="stat-value" id="stat-requests">0</span></div>
+        <div class="stat-tile"><span class="stat-label">Req / s</span><span class="stat-value" id="stat-rps">0.0</span></div>
+        <div class="stat-tile"><span class="stat-label">Avg latency</span><span class="stat-value" id="stat-avglatency">0 ms</span></div>
+        <div class="stat-tile"><span class="stat-label">Error rate</span><span class="stat-value" id="stat-errrate">0.0%</span></div>
+      </div>
+
+      <div class="card chart-only">
+        <div class="chart-head">
+          <h3>Response time <span style="color:var(--text-faint); font-weight:400;">— teal trace, coral = failed</span></h3>
+          <span class="chart-readout" id="latency-readout">— ms</span>
+        </div>
+        <canvas id="chart-latency" height="180"></canvas>
+      </div>
+
+      <div class="card chart-only">
+        <div class="chart-head">
+          <h3>Virtual users &amp; throughput</h3>
+          <span class="legend"><span class="legend-dot vu"></span>VUs<span class="legend-dot rps"></span>Req/s</span>
+        </div>
+        <canvas id="chart-vus" height="130"></canvas>
+      </div>
+
+      <p class="field-hint local-only-note" id="local-only-note" hidden>Live per-request charts aren't available for local k6 runs — the full k6 console output streams into the log below, and the summary populates when the test finishes.</p>
+
+      <div class="card-row">
+        <div class="card">
+          <h3>Status distribution</h3>
+          <div class="status-bar" id="status-bar"></div>
+          <div class="status-legend" id="status-legend"><span style="color:var(--text-faint);">No requests yet.</span></div>
+        </div>
+        <div class="card">
+          <h3>Summary</h3>
+          <table class="summary-table">
+            <tbody>
+              <tr><td>Min</td><td id="sum-min">—</td></tr>
+              <tr><td>Avg</td><td id="sum-avg">—</td></tr>
+              <tr><td>Median</td><td id="sum-med">—</td></tr>
+              <tr><td>p90</td><td id="sum-p90">—</td></tr>
+              <tr><td>p95</td><td id="sum-p95">—</td></tr>
+              <tr><td>p99</td><td id="sum-p99">—</td></tr>
+              <tr><td>Max</td><td id="sum-max">—</td></tr>
+            </tbody>
+          </table>
+          <div class="threshold-badges" id="threshold-badges"></div>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="chart-head"><h3>Log</h3><button class="btn-ghost" id="clear-log" type="button">Clear</button></div>
+        <div class="log-panel" id="run-log"><p class="log-empty" id="log-empty">No signal yet — start a test to see live output.</p></div>
+      </div>
+
+    </section>
+
+  </main>
+</div>
+
+<script>
+(function(){
+  "use strict";
+
+  /* ============================================================
+     CONSTANTS
+  ============================================================ */
+  const MAX_VUS = 100;
+  const TICK_MS = 200;
+  const UI_TICK_MS = 400;
+  const MAX_LOG_LINES = 250;
+  const MAX_SERIES_POINTS = 260;
+
+  /* ============================================================
+     DOM REFS
+  ============================================================ */
+  const el = {
+    steps: document.querySelectorAll(".step-tab"),
+    panels: document.querySelectorAll(".step-panel"),
+
+    method: document.getElementById("cfg-method"),
+    url: document.getElementById("cfg-url"),
+    urlError: document.getElementById("url-error"),
+    headersList: document.getElementById("headers-list"),
+    addHeader: document.getElementById("add-header"),
+    bodyType: document.getElementById("cfg-bodytype"),
+    body: document.getElementById("cfg-body"),
+    bodyHint: document.getElementById("body-hint"),
+
+    stagesList: document.getElementById("stages-list"),
+    addStage: document.getElementById("add-stage"),
+    stagePreview: document.getElementById("stage-preview"),
+
+    p95: document.getElementById("cfg-p95"),
+    errRate: document.getElementById("cfg-errrate"),
+    sleep: document.getElementById("cfg-sleep"),
+    timeout: document.getElementById("cfg-timeout"),
+    noCors: document.getElementById("cfg-nocors"),
+
+    scriptOutput: document.getElementById("script-output"),
+    copyScript: document.getElementById("copy-script"),
+    downloadScript: document.getElementById("download-script"),
+
+    btnStart: document.getElementById("btn-start"),
+    btnStop: document.getElementById("btn-stop"),
+    runProgress: document.getElementById("run-progress"),
+    runProgressBar: document.getElementById("run-progress-bar"),
+    runValidation: document.getElementById("run-validation"),
+    runPanel: document.querySelector('section[data-panel="run"]'),
+    agentRow: document.getElementById("agent-row"),
+    agentUrl: document.getElementById("agent-url"),
+    downloadAgent: document.getElementById("download-agent"),
+    localOnlyNote: document.getElementById("local-only-note"),
+
+    statVus: document.getElementById("stat-vus"),
+    statRequests: document.getElementById("stat-requests"),
+    statRps: document.getElementById("stat-rps"),
+    statAvgLatency: document.getElementById("stat-avglatency"),
+    statErrRate: document.getElementById("stat-errrate"),
+
+    chartLatency: document.getElementById("chart-latency"),
+    latencyReadout: document.getElementById("latency-readout"),
+    chartVus: document.getElementById("chart-vus"),
+
+    statusBar: document.getElementById("status-bar"),
+    statusLegend: document.getElementById("status-legend"),
+
+    sumMin: document.getElementById("sum-min"),
+    sumAvg: document.getElementById("sum-avg"),
+    sumMed: document.getElementById("sum-med"),
+    sumP90: document.getElementById("sum-p90"),
+    sumP95: document.getElementById("sum-p95"),
+    sumP99: document.getElementById("sum-p99"),
+    sumMax: document.getElementById("sum-max"),
+    thresholdBadges: document.getElementById("threshold-badges"),
+
+    runLog: document.getElementById("run-log"),
+    logEmpty: document.getElementById("log-empty"),
+    clearLog: document.getElementById("clear-log"),
+
+    runStatus: document.getElementById("run-status"),
+    runStatusText: document.getElementById("run-status-text"),
+    consoleNote: document.getElementById("console-note"),
+    noteDismiss: document.getElementById("note-dismiss"),
+  };
+
+  /* ============================================================
+     TAB SWITCHING
+  ============================================================ */
+  function switchStep(step){
+    el.steps.forEach(t => {
+      const active = t.dataset.step === step;
+      t.classList.toggle("active", active);
+      t.setAttribute("aria-selected", active ? "true" : "false");
+    });
+    el.panels.forEach(p => p.classList.toggle("active", p.dataset.panel === step));
+    if (step === "script") regenerateScript();
+  }
+  el.steps.forEach(t => t.addEventListener("click", () => switchStep(t.dataset.step)));
+  el.noteDismiss.addEventListener("click", () => { el.consoleNote.style.display = "none"; });
+
+  /* ============================================================
+     HEADER ROWS
+  ============================================================ */
+  function createHeaderRow(key, value){
+    const row = document.createElement("div");
+    row.className = "kv-row";
+    row.innerHTML =
+      '<input type="text" class="kv-key" placeholder="Header name" />' +
+      '<input type="text" class="kv-value" placeholder="Value" />' +
+      '<button type="button" class="kv-remove" aria-label="Remove header">&times;</button>';
+    row.querySelector(".kv-key").value = key || "";
+    row.querySelector(".kv-value").value = value || "";
+    row.querySelector(".kv-remove").addEventListener("click", () => row.remove());
+    return row;
+  }
+  el.addHeader.addEventListener("click", () => el.headersList.appendChild(createHeaderRow("", "")));
+
+  /* ============================================================
+     STAGE ROWS
+  ============================================================ */
+  let stageCounter = 0;
+  function createStageRow(duration, unit, target){
+    stageCounter++;
+    const row = document.createElement("div");
+    row.className = "stage-row";
+    row.innerHTML =
+      '<span class="stage-idx">' + String(stageCounter).padStart(2,"0") + '</span>' +
+      '<div class="stage-field"><input type="number" class="stage-duration" min="0" max="3600" value="' + duration + '" /><select class="stage-unit"><option value="s"' + (unit==="s"?" selected":"") + '>sec</option><option value="m"' + (unit==="m"?" selected":"") + '>min</option></select></div>' +
+      '<div class="stage-field"><label>&rarr; VUs</label></div>' +
+      '<div class="stage-field"><input type="number" class="stage-target" min="0" max="' + MAX_VUS + '" value="' + target + '" /></div>' +
+      '<button type="button" class="kv-remove" aria-label="Remove stage">&times;</button>';
+    row.querySelector(".kv-remove").addEventListener("click", () => { row.remove(); renumberStages(); updateStagePreview(); });
+    row.querySelectorAll("input,select").forEach(inp => inp.addEventListener("input", updateStagePreview));
+    return row;
+  }
+  function renumberStages(){
+    el.stagesList.querySelectorAll(".stage-row").forEach((row, i) => {
+      row.querySelector(".stage-idx").textContent = String(i+1).padStart(2,"0");
+    });
+  }
+  el.addStage.addEventListener("click", () => {
+    el.stagesList.appendChild(createStageRow(30, "s", 10));
+    updateStagePreview();
+  });
+
+  function readStagesFromDom(){
+    return [...el.stagesList.querySelectorAll(".stage-row")].map(row => ({
+      duration: Math.max(0, Number(row.querySelector(".stage-duration").value) || 0),
+      unit: row.querySelector(".stage-unit").value,
+      target: Math.min(MAX_VUS, Math.max(0, Number(row.querySelector(".stage-target").value) || 0)),
+    }));
+  }
+
+  function updateStagePreview(){
+    const stages = readStagesFromDom();
+    const totalSec = stages.reduce((a,s) => a + s.duration * (s.unit === "m" ? 60 : 1), 0) || 1;
+    const maxTarget = Math.max(1, ...stages.map(s => s.target), 1);
+    let points = ["0,60"];
+    let x = 0;
+    stages.forEach(s => {
+      const durSec = s.duration * (s.unit === "m" ? 60 : 1);
+      x += (durSec / totalSec) * 300;
+      const y = 60 - (s.target / maxTarget) * 55;
+      points.push(x.toFixed(1) + "," + y.toFixed(1));
+    });
+    el.stagePreview.innerHTML =
+      '<polyline points="' + points.join(" ") + '" fill="none" stroke="var(--vu)" stroke-width="2" stroke-linejoin="round" />';
+  }
+
+  /* ============================================================
+     BODY FIELD ENABLE/DISABLE BY METHOD
+  ============================================================ */
+  function refreshBodyAvailability(){
+    const m = el.method.value;
+    const disabled = (m === "GET" || m === "DELETE");
+    el.body.disabled = disabled;
+    el.body.style.opacity = disabled ? 0.45 : 1;
+    el.bodyHint.textContent = disabled
+      ? "Ignored for " + m + " requests."
+      : "Sent as the request body.";
+  }
+  el.method.addEventListener("change", refreshBodyAvailability);
+
+  /* ============================================================
+     CONFIG COLLECTION
+  ============================================================ */
+  function collectConfig(){
+    const method = el.method.value;
+    const url = el.url.value.trim();
+    const headers = [...el.headersList.querySelectorAll(".kv-row")]
+      .map(row => ({ key: row.querySelector(".kv-key").value.trim(), value: row.querySelector(".kv-value").value.trim() }))
+      .filter(h => h.key);
+    const bodyType = el.bodyType.value;
+    const body = el.body.value;
+    const stages = readStagesFromDom();
+    const p95 = Math.max(1, Number(el.p95.value) || 500);
+    const errRate = Math.min(100, Math.max(0, Number(el.errRate.value) || 0));
+    const sleepSec = Math.max(0, Number(el.sleep.value) || 0);
+    const timeoutSec = Math.max(1, Number(el.timeout.value) || 30);
+    const noCors = el.noCors.checked;
+    return { method, url, headers, bodyType, body, stages, p95, errRate, sleepSec, timeoutSec, noCors };
+  }
+
+  function buildHeadersObj(cfg){
+    const obj = {};
+    cfg.headers.forEach(h => { if (h.key) obj[h.key] = h.value; });
+    const bodyApplies = cfg.method !== "GET" && cfg.method !== "DELETE" && cfg.body;
+    if (bodyApplies && cfg.bodyType === "json"){
+      const hasCT = Object.keys(obj).some(k => k.toLowerCase() === "content-type");
+      if (!hasCT) obj["Content-Type"] = "application/json";
+    }
+    return obj;
+  }
+
+  /* ============================================================
+     SCRIPT GENERATION
+  ============================================================ */
+  function escapeJsString(s){ return String(s).replace(/\\/g,"\\\\").replace(/'/g,"\\'"); }
+
+  function stagesScriptBlock(cfg){
+    if (!cfg.stages.length) return "    { duration: '30s', target: 10 },\n";
+    return cfg.stages.map(s => {
+      const dur = s.duration + (s.unit === "m" ? "m" : "s");
+      return "    { duration: '" + dur + "', target: " + s.target + " },";
+    }).join("\n") + "\n";
+  }
+
+  function headersScriptBlock(cfg){
+    const obj = buildHeadersObj(cfg);
+    const keys = Object.keys(obj);
+    if (!keys.length) return "{}";
+    return "{\n" + keys.map(k => "      '" + escapeJsString(k) + "': '" + escapeJsString(obj[k]) + "',").join("\n") + "\n    }";
+  }
+
+  function bodyScriptLiteral(cfg){
+    const bodyApplies = cfg.method !== "GET" && cfg.method !== "DELETE" && cfg.body;
+    if (!bodyApplies) return null;
+    if (cfg.bodyType === "json"){
+      try {
+        const pretty = JSON.stringify(JSON.parse(cfg.body), null, 2);
+        return "JSON.stringify(" + pretty.replace(/\n/g, "\n  ") + ")";
+      } catch (e){
+        return "`" + cfg.body.replace(/`/g,"\\`") + "`";
+      }
+    }
+    return "`" + cfg.body.replace(/`/g,"\\`") + "`";
+  }
+
+  function httpCallLine(cfg, bodyLiteral){
+    const url = "'" + escapeJsString(cfg.url || "https://example.com") + "'";
+    switch (cfg.method){
+      case "GET": return "http.get(" + url + ", params)";
+      case "DELETE": return "http.del(" + url + ", null, params)";
+      case "POST": return "http.post(" + url + ", " + (bodyLiteral || "null") + ", params)";
+      case "PUT": return "http.put(" + url + ", " + (bodyLiteral || "null") + ", params)";
+      case "PATCH": return "http.patch(" + url + ", " + (bodyLiteral || "null") + ", params)";
+      default: return "http.get(" + url + ", params)";
+    }
+  }
+
+  function generateScript(cfg){
+    const bodyLiteral = bodyScriptLiteral(cfg);
+    const errRateFraction = (cfg.errRate / 100).toFixed(4).replace(/0+$/,"").replace(/\.$/,"");
+    return [
+      "import http from 'k6/http';",
+      "import { check, sleep } from 'k6';",
+      "",
+      "// Generated by Trace \u2014 k6 load test console",
+      "export const options = {",
+      "  stages: [",
+      stagesScriptBlock(cfg).replace(/\n$/,""),
+      "  ],",
+      "  thresholds: {",
+      "    http_req_duration: ['p(95)<" + cfg.p95 + "'],",
+      "    http_req_failed: ['rate<" + (errRateFraction || "0") + "'],",
+      "  },",
+      "  summaryTrendStats: ['avg', 'min', 'med', 'p(90)', 'p(95)', 'p(99)', 'max'],",
+      "};",
+      "",
+      "export default function () {",
+      "  const params = {",
+      "    headers: " + headersScriptBlock(cfg) + ",",
+      "    timeout: '" + cfg.timeoutSec + "s',",
+      "  };",
+      "",
+      "  const res = " + httpCallLine(cfg, bodyLiteral) + ";",
+      "",
+      "  check(res, {",
+      "    'status is 2xx/3xx': (r) => r.status >= 200 && r.status < 400,",
+      "  });",
+      "",
+      "  sleep(" + cfg.sleepSec + ");",
+      "}",
+      "",
+    ].join("\n");
+  }
+
+  function highlightScript(src){
+    return src
+      .split("\n")
+      .map(line => {
+        let l = line
+          .replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");
+        if (/^\s*\/\//.test(l)) return '<span class="tok-com">' + l + '</span>';
+        l = l.replace(/'([^']*)'/g, '<span class="tok-str">\'$1\'</span>');
+        l = l.replace(/\b(import|from|export|const|default|function|return)\b/g, '<span class="tok-kw">$1</span>');
+        l = l.replace(/\b(http\.\w+|check|sleep|JSON\.stringify)\b/g, '<span class="tok-fn">$1</span>');
+        l = l.replace(/:\s(-?\d+(\.\d+)?)/g, ': <span class="tok-num">$1</span>');
+        return l;
+      })
+      .join("\n");
+  }
+
+  function regenerateScript(){
+    const cfg = collectConfig();
+    const src = generateScript(cfg);
+    el.scriptOutput.innerHTML = highlightScript(src);
+    el.scriptOutput.dataset.raw = src;
+  }
+
+  el.copyScript.addEventListener("click", async () => {
+    const raw = el.scriptOutput.dataset.raw || "";
+    try {
+      await navigator.clipboard.writeText(raw);
+      const orig = el.copyScript.textContent;
+      el.copyScript.textContent = "Copied";
+      setTimeout(() => { el.copyScript.textContent = orig; }, 1200);
+    } catch (e){
+      const ta = document.createElement("textarea");
+      ta.value = raw; document.body.appendChild(ta); ta.select();
+      document.execCommand("copy"); ta.remove();
+    }
+  });
+  el.downloadScript.addEventListener("click", () => {
+    const raw = el.scriptOutput.dataset.raw || "";
+    const blob = new Blob([raw], { type: "text/javascript" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "k6-test.js";
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+  });
+
+  /* ============================================================
+     LOAD ENGINE
+  ============================================================ */
+  const engine = {
+    running: false,
+    shuttingDown: false,
+    finalized: true,
+    startTime: 0,
+    totalDurationMs: 0,
+    stagesMs: [],
+    activeVUs: [],
+    pendingControllers: new Set(),
+    results: [],
+    rawLatencyPoints: [],
+    series: { t: [], vus: [], rps: [] },
+    statusCounts: {},
+    totalCount: 0, successCount: 0, failCount: 0, sumDuration: 0,
+    tickTimer: null, uiInterval: null,
+    lastUiTickTime: 0, lastUiTotalCount: 0,
+    cfg: null,
+  };
+
+  function resetEngine(){
+    engine.running = false;
+    engine.shuttingDown = false;
+    engine.finalized = false;
+    engine.activeVUs = [];
+    engine.pendingControllers = new Set();
+    engine.results = [];
+    engine.rawLatencyPoints = [];
+    engine.series = { t: [], vus: [], rps: [] };
+    engine.statusCounts = {};
+    engine.totalCount = 0; engine.successCount = 0; engine.failCount = 0; engine.sumDuration = 0;
+    engine.lastUiTickTime = 0; engine.lastUiTotalCount = 0;
+    clearInterval(engine.tickTimer); clearInterval(engine.uiInterval);
+
+    el.statVus.textContent = "0";
+    el.statRequests.textContent = "0";
+    el.statRps.textContent = "0.0";
+    el.statAvgLatency.textContent = "0 ms";
+    el.statErrRate.textContent = "0.0%";
+    el.latencyReadout.textContent = "— ms";
+    el.runLog.innerHTML = "";
+    el.statusBar.innerHTML = "";
+    el.statusLegend.innerHTML = '<span style="color:var(--text-faint);">No requests yet.</span>';
+    el.thresholdBadges.innerHTML = "";
+    [el.sumMin, el.sumAvg, el.sumMed, el.sumP90, el.sumP95, el.sumMax, el.sumP99].forEach(td => td.textContent = "—");
+    drawOscilloscope(); drawDualChart();
+  }
+
+  function vuTargetAtElapsed(elapsedMs, stagesMs){
+    let acc = 0, prevTarget = 0;
+    for (const s of stagesMs){
+      const start = acc, end = acc + s.durMs;
+      if (elapsedMs <= end){
+        const frac = s.durMs === 0 ? 1 : Math.min(Math.max((elapsedMs - start) / s.durMs, 0), 1);
+        return Math.round(prevTarget + (s.target - prevTarget) * frac);
+      }
+      prevTarget = s.target; acc = end;
+    }
+    return prevTarget;
+  }
+
+  function delay(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+  function setStatus(state, label){
+    el.runStatus.dataset.state = state;
+    el.runStatusText.textContent = label;
+  }
+
+  function formatMs(n){
+    if (!isFinite(n)) return "— ms";
+    return n < 1000 ? n.toFixed(0) + " ms" : (n/1000).toFixed(2) + " s";
+  }
+
+  function getStatusBucket(r){
+    if (r.note === "opaque") return "opaque";
+    if (!r.success && r.status === 0) return "error";
+    return Math.floor(r.status / 100) + "xx";
+  }
+
+  function appendLog(r){
+    if (el.logEmpty) { el.logEmpty.remove(); }
+    const line = document.createElement("div");
+    const label = r.note === "opaque" ? "OPAQUE" : r.note === "timeout" ? "TIMEOUT" : r.note === "network/CORS error" ? "ERROR" : String(r.status);
+    line.className = "log-line " + (r.success ? "success" : "fail");
+    line.textContent = "+" + (r.t/1000).toFixed(1) + "s  " + engine.cfg.method + "  \u2192  " + label + "   " + r.duration.toFixed(0) + "ms";
+    el.runLog.appendChild(line);
+    while (el.runLog.children.length > MAX_LOG_LINES) el.runLog.removeChild(el.runLog.firstChild);
+    el.runLog.scrollTop = el.runLog.scrollHeight;
+  }
+
+  function recordResult(r){
+    engine.results.push(r);
+    engine.totalCount++;
+    engine.sumDuration += r.duration;
+    if (r.success) engine.successCount++; else engine.failCount++;
+    const bucket = getStatusBucket(r);
+    engine.statusCounts[bucket] = (engine.statusCounts[bucket] || 0) + 1;
+    engine.rawLatencyPoints.push(r);
+    if (engine.rawLatencyPoints.length > MAX_SERIES_POINTS) engine.rawLatencyPoints.shift();
+    appendLog(r);
+  }
+
+  async function doRequest(){
+    const cfg = engine.cfg;
+    const startedAt = performance.now();
+    const elapsedAtStart = startedAt - engine.startTime;
+    const controller = new AbortController();
+    engine.pendingControllers.add(controller);
+    const timer = setTimeout(() => controller.abort(), cfg.timeoutSec * 1000);
+    let status = 0, success = false, note = "";
+    try {
+      const opts = { method: cfg.method, headers: cfg.headersObj, signal: controller.signal };
+      const bodyApplies = cfg.method !== "GET" && cfg.method !== "DELETE" && cfg.body;
+      if (bodyApplies) opts.body = cfg.body;
+      if (cfg.noCors) opts.mode = "no-cors";
+      const res = await fetch(cfg.url, opts);
+      if (cfg.noCors){ status = 0; success = true; note = "opaque"; }
+      else { status = res.status; success = status >= 200 && status < 400; }
+    } catch (err){
+      success = false;
+      note = err.name === "AbortError" ? "timeout" : "network/CORS error";
+    } finally {
+      clearTimeout(timer);
+      engine.pendingControllers.delete(controller);
+    }
+    const duration = performance.now() - startedAt;
+    recordResult({ t: elapsedAtStart, duration, status, success, note });
+  }
+
+  async function runVULoop(vu){
+    while (vu.alive && engine.running){
+      await doRequest();
+      if (!vu.alive || !engine.running) break;
+      if (engine.cfg.sleepSec > 0) await delay(engine.cfg.sleepSec * 1000);
+    }
+    const idx = engine.activeVUs.indexOf(vu);
+    if (idx > -1) engine.activeVUs.splice(idx, 1);
+  }
+
+  function spawnVU(){
+    const vu = { alive: true };
+    engine.activeVUs.push(vu);
+    runVULoop(vu);
+  }
+
+  function schedulerTick(){
+    const elapsed = performance.now() - engine.startTime;
+    if (elapsed >= engine.totalDurationMs){
+      clearInterval(engine.tickTimer);
+      beginShutdown(false);
+      return;
+    }
+    const desired = vuTargetAtElapsed(elapsed, engine.stagesMs);
+    const current = engine.activeVUs.length;
+    if (desired > current){
+      for (let i = 0; i < desired - current; i++) spawnVU();
+    } else if (desired < current){
+      for (let i = 0; i < current - desired; i++){
+        const vu = engine.activeVUs[engine.activeVUs.length - 1 - i];
+        if (vu) vu.alive = false;
+      }
+    }
+  }
+
+  function pushSeriesPoint(tSec, vus, rps){
+    engine.series.t.push(tSec);
+    engine.series.vus.push(vus);
+    engine.series.rps.push(rps);
+    if (engine.series.t.length > MAX_SERIES_POINTS){
+      engine.series.t.shift(); engine.series.vus.shift(); engine.series.rps.shift();
+    }
+  }
+
+  function uiTick(){
+    const now = performance.now();
+    const elapsed = now - engine.startTime;
+    const activeVUCount = engine.activeVUs.length;
+    const windowStart = engine.lastUiTickTime || engine.startTime;
+    const windowSec = (now - windowStart) / 1000;
+    const newCount = engine.totalCount - engine.lastUiTotalCount;
+    const rps = windowSec > 0 ? newCount / windowSec : 0;
+    engine.lastUiTickTime = now;
+    engine.lastUiTotalCount = engine.totalCount;
+
+    el.statVus.textContent = String(activeVUCount);
+    el.statRequests.textContent = String(engine.totalCount);
+    el.statRps.textContent = rps.toFixed(1);
+    const avgLatency = engine.totalCount ? engine.sumDuration / engine.totalCount : 0;
+    el.statAvgLatency.textContent = formatMs(avgLatency);
+    const errRatePct = engine.totalCount ? (engine.failCount / engine.totalCount) * 100 : 0;
+    el.statErrRate.textContent = errRatePct.toFixed(1) + "%";
+    if (engine.rawLatencyPoints.length){
+      el.latencyReadout.textContent = engine.rawLatencyPoints[engine.rawLatencyPoints.length-1].duration.toFixed(0) + " ms";
+    }
+
+    pushSeriesPoint(elapsed/1000, activeVUCount, rps);
+
+    if (engine.totalDurationMs > 0){
+      const pct = Math.min(100, (elapsed / engine.totalDurationMs) * 100);
+      el.runProgressBar.style.width = pct + "%";
+    }
+
+    drawOscilloscope();
+    drawDualChart();
+  }
+
+  function beginShutdown(hard){
+    if (engine.shuttingDown) return;
+    engine.shuttingDown = true;
+    engine.running = false;
+    clearInterval(engine.tickTimer);
+    if (hard){
+      engine.activeVUs.forEach(v => v.alive = false);
+      engine.pendingControllers.forEach(c => { try { c.abort(); } catch(e){} });
+    }
+    const drainCheck = setInterval(() => {
+      if (engine.activeVUs.length === 0){
+        clearInterval(drainCheck);
+        finalize(hard ? "stopped" : "complete");
+      }
+    }, 150);
+    setTimeout(() => {
+      clearInterval(drainCheck);
+      finalize(hard ? "stopped" : "complete");
+    }, (engine.cfg.timeoutSec * 1000) + 3000);
+  }
+
+  function percentile(sortedArr, p){
+    if (!sortedArr.length) return 0;
+    const idx = Math.min(sortedArr.length - 1, Math.floor((p/100) * sortedArr.length));
+    return sortedArr[idx];
+  }
+
+  const STATUS_COLORS = {
+    "2xx": "var(--signal)", "3xx": "var(--vu)", "4xx": "var(--warn)",
+    "5xx": "var(--error)", "error": "var(--error)", "opaque": "var(--text-faint)",
+  };
+
+  function finalize(reason){
+    if (engine.finalized) return;
+    engine.finalized = true;
+    engine.running = false;
+    clearInterval(engine.uiInterval);
+    uiTick();
+
+    const durations = engine.results.map(r => r.duration).sort((a,b) => a-b);
+    const n = durations.length;
+    const min = n ? durations[0] : 0;
+    const max = n ? durations[n-1] : 0;
+    const avg = n ? durations.reduce((a,b)=>a+b,0)/n : 0;
+    const med = percentile(durations, 50);
+    const p90 = percentile(durations, 90);
+    const p95 = percentile(durations, 95);
+    const p99 = percentile(durations, 99);
+    el.sumMin.textContent = formatMs(min);
+    el.sumAvg.textContent = formatMs(avg);
+    el.sumMed.textContent = formatMs(med);
+    el.sumP90.textContent = formatMs(p90);
+    el.sumP95.textContent = formatMs(p95);
+    el.sumP99.textContent = formatMs(p99);
+    el.sumMax.textContent = formatMs(max);
+
+    const errRatePct = n ? (engine.failCount / n) * 100 : 0;
+    const p95Pass = p95 <= engine.cfg.p95;
+    const errPass = errRatePct <= engine.cfg.errRate;
+    el.thresholdBadges.innerHTML =
+      '<div class="badge ' + (p95Pass?"pass":"fail") + '"><span class="dot"></span>p95 ' + formatMs(p95) + ' \u2014 ' + (p95Pass?"under":"over") + ' ' + engine.cfg.p95 + 'ms threshold \u00b7 ' + (p95Pass?"pass":"fail") + '</div>' +
+      '<div class="badge ' + (errPass?"pass":"fail") + '"><span class="dot"></span>Error rate ' + errRatePct.toFixed(1) + '% \u2014 ' + (errPass?"under":"over") + ' ' + engine.cfg.errRate + '% threshold \u00b7 ' + (errPass?"pass":"fail") + '</div>';
+
+    const buckets = Object.keys(engine.statusCounts);
+    if (buckets.length){
+      el.statusBar.innerHTML = buckets.map(b => {
+        const pct = (engine.statusCounts[b] / n) * 100;
+        return '<span style="width:' + pct + '%; background:' + (STATUS_COLORS[b] || "var(--text-faint)") + '"></span>';
+      }).join("");
+      el.statusLegend.innerHTML = buckets.map(b =>
+        '<span><span class="dot" style="background:' + (STATUS_COLORS[b] || "var(--text-faint)") + '"></span>' + b + ' \u00d7 ' + engine.statusCounts[b] + '</span>'
+      ).join("");
+    }
+
+    el.btnStart.disabled = false;
+    el.btnStop.disabled = true;
+    el.runProgressBar.style.width = "100%";
+    setStatus(reason === "stopped" ? "stopped" : "complete", reason === "stopped" ? "Stopped" : "Complete");
+  }
+
+  function startTest(){
+    if (engine.running) return;
+    const cfg = collectConfig();
+    if (!cfg.url){
+      el.urlError.hidden = false;
+      el.runValidation.hidden = false;
+      el.runValidation.textContent = "Add a target URL on the Configure step before starting.";
+      return;
+    }
+    el.urlError.hidden = true;
+
+    const stagesMs = cfg.stages.map(s => ({ durMs: s.duration * (s.unit === "m" ? 60000 : 1000), target: s.target }));
+    const totalDurationMs = stagesMs.reduce((a,s) => a + s.durMs, 0);
+    if (totalDurationMs <= 0){
+      el.runValidation.hidden = false;
+      el.runValidation.textContent = "Add at least one load-profile stage with a duration greater than 0 on the Configure step.";
+      return;
+    }
+    el.runValidation.hidden = true;
+
+    resetEngine();
+    engine.cfg = Object.assign({}, cfg, { headersObj: buildHeadersObj(cfg) });
+    engine.stagesMs = stagesMs;
+    engine.totalDurationMs = totalDurationMs;
+    engine.running = true;
+    engine.finalized = false;
+    engine.shuttingDown = false;
+    engine.startTime = performance.now();
+
+    el.btnStart.disabled = true;
+    el.btnStop.disabled = false;
+    el.runProgress.hidden = false;
+    el.runProgressBar.style.width = "0%";
+    setStatus("running", "Running");
+
+    engine.uiInterval = setInterval(uiTick, UI_TICK_MS);
+    engine.tickTimer = setInterval(schedulerTick, TICK_MS);
+    schedulerTick();
+  }
+
+  /* ============================================================
+     LOCAL k6 (DESKTOP AGENT) MODE
+  ============================================================ */
+  let localRunning = false;
+  let localAbortController = null;
+
+  function getEngineMode(){
+    const checked = document.querySelector('input[name="engine"]:checked');
+    return checked ? checked.value : "browser";
+  }
+
+  function ansiStrip(s){
+    return s.replace(/\x1b\[[0-9;]*[a-zA-Z]/g, "");
+  }
+
+  function appendRawLog(text){
+    if (el.logEmpty) { el.logEmpty.remove(); el.logEmpty = null; }
+    const clean = ansiStrip(text).replace(/\r/g, "\n");
+    clean.split("\n").forEach(rawLine => {
+      if (!rawLine.trim()) return;
+      const line = document.createElement("div");
+      line.className = "log-line";
+      line.textContent = rawLine;
+      el.runLog.appendChild(line);
+    });
+    while (el.runLog.children.length > MAX_LOG_LINES) el.runLog.removeChild(el.runLog.firstChild);
+    el.runLog.scrollTop = el.runLog.scrollHeight;
+  }
+
+  function finalizeLocalRun(reason, payload, cfg){
+    localRunning = false;
+    localAbortController = null;
+    el.btnStart.disabled = false;
+    el.btnStop.disabled = true;
+    el.runProgress.classList.remove("indeterminate");
+    el.runProgressBar.style.width = "100%";
+    setStatus(reason === "stopped" ? "stopped" : "complete", reason === "stopped" ? "Stopped" : "Complete");
+
+    const metrics = payload && payload.summary && payload.summary.metrics;
+    if (!metrics) return;
+    const dur = (metrics.http_req_duration && metrics.http_req_duration.values) || {};
+    const reqs = (metrics.http_reqs && metrics.http_reqs.values) || {};
+    const failed = (metrics.http_req_failed && metrics.http_req_failed.values) || {};
+
+    const p99 = dur["p(99)"] !== undefined ? dur["p(99)"] : dur["p(95)"] || 0;
+    el.sumMin.textContent = formatMs(dur.min || 0);
+    el.sumAvg.textContent = formatMs(dur.avg || 0);
+    el.sumMed.textContent = formatMs(dur.med || 0);
+    el.sumP90.textContent = formatMs(dur["p(90)"] || 0);
+    el.sumP95.textContent = formatMs(dur["p(95)"] || 0);
+    el.sumP99.textContent = formatMs(p99);
+    el.sumMax.textContent = formatMs(dur.max || 0);
+
+    const total = reqs.count || 0;
+    const failRate = failed.rate || 0;
+    const errRatePct = failRate * 100;
+    el.statVus.textContent = "\u2014";
+    el.statRequests.textContent = String(total);
+    el.statRps.textContent = (reqs.rate || 0).toFixed(1);
+    el.statAvgLatency.textContent = formatMs(dur.avg || 0);
+    el.statErrRate.textContent = errRatePct.toFixed(1) + "%";
+
+    const p95Pass = (dur["p(95)"] || 0) <= cfg.p95;
+    const errPass = errRatePct <= cfg.errRate;
+    el.thresholdBadges.innerHTML =
+      '<div class="badge ' + (p95Pass?"pass":"fail") + '"><span class="dot"></span>p95 ' + formatMs(dur["p(95)"] || 0) + ' \u2014 ' + (p95Pass?"under":"over") + ' ' + cfg.p95 + 'ms threshold \u00b7 ' + (p95Pass?"pass":"fail") + '</div>' +
+      '<div class="badge ' + (errPass?"pass":"fail") + '"><span class="dot"></span>Error rate ' + errRatePct.toFixed(1) + '% \u2014 ' + (errPass?"under":"over") + ' ' + cfg.errRate + '% threshold \u00b7 ' + (errPass?"pass":"fail") + '</div>';
+
+    if (total > 0){
+      const passCount = Math.round(total * (1 - failRate));
+      const failCount = total - passCount;
+      el.statusBar.innerHTML =
+        '<span style="width:' + (passCount/total*100) + '%; background:var(--signal)"></span>' +
+        '<span style="width:' + (failCount/total*100) + '%; background:var(--error)"></span>';
+      el.statusLegend.innerHTML =
+        '<span><span class="dot" style="background:var(--signal)"></span>passed \u00d7 ' + passCount + '</span>' +
+        '<span><span class="dot" style="background:var(--error)"></span>failed \u00d7 ' + failCount + '</span>';
+    }
+  }
+
+  async function startLocalTest(){
+    if (localRunning) return;
+    const cfg = collectConfig();
+    if (!cfg.url){
+      el.urlError.hidden = false;
+      el.runValidation.hidden = false;
+      el.runValidation.textContent = "Add a target URL on the Configure step before starting.";
+      return;
+    }
+    el.urlError.hidden = true;
+    el.runValidation.hidden = true;
+
+    const script = generateScript(cfg);
+    const agentUrl = (el.agentUrl.value || "http://localhost:5177").trim().replace(/\/$/, "");
+
+    resetEngine();
+    localRunning = true;
+    el.btnStart.disabled = true;
+    el.btnStop.disabled = false;
+    el.runProgress.hidden = false;
+    el.runProgress.classList.add("indeterminate");
+    setStatus("running", "Running (local k6)");
+    appendRawLog("Sending script to agent at " + agentUrl + " \u2026");
+
+    localAbortController = new AbortController();
+    try {
+      const res = await fetch(agentUrl + "/run", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ script: script }),
+        signal: localAbortController.signal,
+      });
+      if (!res.ok || !res.body){
+        appendRawLog("Agent responded with an error (HTTP " + res.status + ").");
+        finalizeLocalRun("stopped", null, cfg);
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let finalPayload = null;
+      while (true){
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        let idx;
+        while ((idx = buffer.indexOf("\n")) >= 0){
+          const line = buffer.slice(0, idx);
+          buffer = buffer.slice(idx + 1);
+          if (line.startsWith("LOG:")){
+            appendRawLog(line.slice(4).replace(/\\n/g, "\n"));
+          } else if (line.startsWith("DONE:")){
+            try { finalPayload = JSON.parse(line.slice(5)); } catch(e){ finalPayload = null; }
+          }
+        }
+      }
+      finalizeLocalRun("complete", finalPayload, cfg);
+    } catch (err){
+      if (err.name === "AbortError"){
+        appendRawLog("Test stopped.");
+        finalizeLocalRun("stopped", null, cfg);
+      } else {
+        appendRawLog("Couldn't reach the local agent at " + agentUrl + ". Make sure it's running (node trace-agent.js) and that k6 is installed.");
+        finalizeLocalRun("stopped", null, cfg);
+      }
+    }
+  }
+
+  document.querySelectorAll('input[name="engine"]').forEach(radio => {
+    radio.addEventListener("change", () => {
+      const mode = getEngineMode();
+      el.agentRow.hidden = mode !== "local";
+      el.runPanel.classList.toggle("local-mode", mode === "local");
+      el.localOnlyNote.hidden = mode !== "local";
+    });
+  });
+
+  const AGENT_SCRIPT_SOURCE = [
+    '#!/usr/bin/env node',
+    '"use strict";',
+    '// Trace agent \u2014 runs real k6 on this machine and streams results back to the browser.',
+    '// Usage: node trace-agent.js   (k6 must already be installed and on PATH)',
+    'const http = require("http");',
+    'const { spawn } = require("child_process");',
+    'const fs = require("fs");',
+    'const os = require("os");',
+    'const path = require("path");',
+    '',
+    'const PORT = process.env.PORT || 5177;',
+    '',
+    'function withCors(res){',
+    '  res.setHeader("Access-Control-Allow-Origin", "*");',
+    '  res.setHeader("Access-Control-Allow-Methods", "GET,POST,OPTIONS");',
+    '  res.setHeader("Access-Control-Allow-Headers", "Content-Type");',
+    '}',
+    '',
+    'const server = http.createServer((req, res) => {',
+    '  withCors(res);',
+    '  if (req.method === "OPTIONS"){ res.writeHead(204); res.end(); return; }',
+    '',
+    '  if (req.method === "GET" && req.url === "/health"){',
+    '    res.writeHead(200, { "Content-Type": "application/json" });',
+    '    res.end(JSON.stringify({ ok: true }));',
+    '    return;',
+    '  }',
+    '',
+    '  if (req.method === "POST" && req.url === "/run"){',
+    '    let body = "";',
+    '    req.on("data", chunk => { body += chunk; });',
+    '    req.on("end", () => {',
+    '      let payload;',
+    '      try { payload = JSON.parse(body); } catch (e){ res.writeHead(400); res.end("Invalid JSON body"); return; }',
+    '      const script = payload.script;',
+    '      if (!script || typeof script !== "string"){ res.writeHead(400); res.end("Missing \'script\' field"); return; }',
+    '',
+    '      const dir = fs.mkdtempSync(path.join(os.tmpdir(), "trace-k6-"));',
+    '      const scriptPath = path.join(dir, "script.js");',
+    '      const summaryPath = path.join(dir, "summary.json");',
+    '      fs.writeFileSync(scriptPath, script);',
+    '',
+    '      res.writeHead(200, {',
+    '        "Content-Type": "text/plain; charset=utf-8",',
+    '        "Transfer-Encoding": "chunked",',
+    '        "Cache-Control": "no-cache",',
+    '      });',
+    '',
+    '      const proc = spawn("k6", ["run", "--summary-export=" + summaryPath, scriptPath], { cwd: dir });',
+    '',
+    '      proc.stdout.on("data", d => res.write("LOG:" + d.toString().replace(/\\n/g, "\\\\n") + "\\n"));',
+    '      proc.stderr.on("data", d => res.write("LOG:" + d.toString().replace(/\\n/g, "\\\\n") + "\\n"));',
+    '',
+    '      proc.on("error", err => {',
+    '        res.write("LOG:Could not start k6 \u2014 is it installed and on PATH? (" + err.message + ")\\n");',
+    '        res.write("DONE:null\\n");',
+    '        res.end();',
+    '      });',
+    '',
+    '      proc.on("close", code => {',
+    '        let summary = null;',
+    '        try { summary = JSON.parse(fs.readFileSync(summaryPath, "utf8")); } catch (e){}',
+    '        res.write("DONE:" + JSON.stringify({ exitCode: code, summary: summary }) + "\\n");',
+    '        res.end();',
+    '        try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e){}',
+    '      });',
+    '',
+    '      req.on("close", () => { try { proc.kill(); } catch (e){} });',
+    '    });',
+    '    return;',
+    '  }',
+    '',
+    '  res.writeHead(404); res.end("Not found");',
+    '});',
+    '',
+    'server.listen(PORT, () => {',
+    '  console.log("Trace k6 agent listening on http://localhost:" + PORT);',
+    '  console.log(\'Keep this running, then use "Local k6 (desktop)" in the Trace console.\');',
+    '});',
+    '',
+  ].join("\n");
+
+  el.downloadAgent.addEventListener("click", () => {
+    const blob = new Blob([AGENT_SCRIPT_SOURCE], { type: "text/javascript" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "trace-agent.js";
+    document.body.appendChild(a); a.click(); a.remove();
+    URL.revokeObjectURL(a.href);
+  });
+
+  el.btnStart.addEventListener("click", () => {
+    if (getEngineMode() === "local") startLocalTest(); else startTest();
+  });
+  el.btnStop.addEventListener("click", () => {
+    if (getEngineMode() === "local"){ if (localAbortController) localAbortController.abort(); }
+    else beginShutdown(true);
+  });
+  el.clearLog.addEventListener("click", () => {
+    el.runLog.innerHTML = '<p class="log-empty" id="log-empty">No signal yet \u2014 start a test to see live output.</p>';
+    el.logEmpty = document.getElementById("log-empty");
+  });
+
+  /* ============================================================
+     CHARTS (canvas)
+  ============================================================ */
+  function sizeCanvas(canvas){
+    const dpr = window.devicePixelRatio || 1;
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(rect.width, 10);
+    const h = canvas.height || 150;
+    if (canvas.width !== Math.round(w*dpr) || canvas._logicalH !== h){
+      canvas.width = Math.round(w*dpr);
+      canvas.height = Math.round(h*dpr);
+      canvas.style.height = h + "px";
+      canvas._logicalH = h;
+    }
+    const ctx = canvas.getContext("2d");
+    ctx.setTransform(dpr,0,0,dpr,0,0);
+    return { ctx, w, h };
+  }
+
+  function drawGrid(ctx, w, h, rows){
+    ctx.strokeStyle = "rgba(255,255,255,0.05)";
+    ctx.lineWidth = 1;
+    for (let i=0;i<=rows;i++){
+      const y = (h/rows)*i;
+      ctx.beginPath(); ctx.moveTo(0,y+0.5); ctx.lineTo(w,y+0.5); ctx.stroke();
+    }
+  }
+
+  function cssVar(name){
+    return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  }
+
+  function drawOscilloscope(){
+    const { ctx, w, h } = sizeCanvas(el.chartLatency);
+    ctx.clearRect(0,0,w,h);
+    drawGrid(ctx, w, h, 4);
+    const pts = engine.rawLatencyPoints;
+    if (!pts.length){
+      ctx.fillStyle = "rgba(255,255,255,0.25)";
+      ctx.font = "12px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText("No signal yet", 12, h/2);
+      return;
+    }
+    const pad = 10;
+    const maxDur = Math.max(engine.cfg ? engine.cfg.p95 * 1.4 : 500, ...pts.map(p => p.duration)) || 1;
+    const stepX = pts.length > 1 ? (w - pad*2) / (pts.length - 1) : 0;
+    const signal = cssVar("--signal");
+    const errorColor = cssVar("--error");
+
+    ctx.beginPath();
+    ctx.strokeStyle = signal;
+    ctx.lineWidth = 1.75;
+    ctx.shadowColor = signal;
+    ctx.shadowBlur = 6;
+    pts.forEach((p,i) => {
+      const x = pad + i*stepX;
+      const y = h - pad - (Math.min(p.duration, maxDur)/maxDur) * (h - pad*2);
+      if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    pts.forEach((p,i) => {
+      if (p.success) return;
+      const x = pad + i*stepX;
+      const y = h - pad - (Math.min(p.duration, maxDur)/maxDur) * (h - pad*2);
+      ctx.beginPath();
+      ctx.fillStyle = errorColor;
+      ctx.arc(x,y,2.6,0,Math.PI*2);
+      ctx.fill();
+    });
+  }
+
+  function drawDualChart(){
+    const { ctx, w, h } = sizeCanvas(el.chartVus);
+    ctx.clearRect(0,0,w,h);
+    drawGrid(ctx, w, h, 3);
+    const s = engine.series;
+    if (!s.t.length){
+      ctx.fillStyle = "rgba(255,255,255,0.25)";
+      ctx.font = "12px " + getComputedStyle(document.body).fontFamily;
+      ctx.fillText("No signal yet", 12, h/2);
+      return;
+    }
+    const pad = 10;
+    const n = s.t.length;
+    const stepX = n > 1 ? (w - pad*2) / (n-1) : 0;
+    const maxVu = Math.max(1, ...s.vus);
+    const maxRps = Math.max(1, ...s.rps);
+
+    function drawSeries(arr, max, color){
+      ctx.beginPath();
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1.75;
+      arr.forEach((v,i) => {
+        const x = pad + i*stepX;
+        const y = h - pad - (v/max) * (h - pad*2);
+        if (i===0) ctx.moveTo(x,y); else ctx.lineTo(x,y);
+      });
+      ctx.stroke();
+    }
+    drawSeries(s.vus, maxVu, cssVar("--vu"));
+    drawSeries(s.rps, maxRps, cssVar("--warn"));
+  }
+
+  window.addEventListener("resize", () => { drawOscilloscope(); drawDualChart(); });
+
+  /* ============================================================
+     INIT
+  ============================================================ */
+  function init(){
+    el.headersList.appendChild(createHeaderRow("", ""));
+    el.stagesList.appendChild(createStageRow(30, "s", 10));
+    el.stagesList.appendChild(createStageRow(60, "s", 10));
+    el.stagesList.appendChild(createStageRow(30, "s", 0));
+    updateStagePreview();
+    refreshBodyAvailability();
+    regenerateScript();
+    drawOscilloscope();
+    drawDualChart();
+
+    ["method","url","bodyType","body","p95","errRate","sleep","timeout","noCors"].forEach(k => {});
+    [el.method, el.url, el.bodyType, el.body, el.p95, el.errRate, el.sleep, el.timeout, el.noCors].forEach(field => {
+      field.addEventListener("input", () => { if (document.querySelector('.step-tab[data-step="script"]').classList.contains("active")) regenerateScript(); });
+    });
+    el.headersList.addEventListener("input", () => { if (document.querySelector('.step-tab[data-step="script"]').classList.contains("active")) regenerateScript(); });
+  }
+  init();
+
+})();
+</script>
+</body>
+</html>
